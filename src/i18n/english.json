@@ -131,7 +131,7 @@
     "VIEW_LOGS": "View Logs",
     "LOG_SETTINGS": "Log Settings",
     "LOG_LEVEL": "Log Level",
-    "LOG_LEVEL_DESC": "Plugin log verbosity, takes effect immediately",
+    "LOG_LEVEL_DESC": "Plugin and Mihomo log verbosity, takes effect immediately",
     "LOG_LEVEL_UPDATE_FAILED": "Failed to Update Log Level",
     "LOG_VIEWER": "Log Viewer",
     "LOG_FILE": "Log File",

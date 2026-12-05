@@ -6,6 +6,7 @@ from dashboard import BUILTIN_DASHBOARDS
 from ruamel.yaml import YAML
 import decky
 from decky import logger
+import logs
 from ruamel.yaml.comments import CommentedMap
 
 OVERRIDE_YAML = os.path.join(decky.DECKY_PLUGIN_DIR, 'override.yaml')
@@ -30,6 +31,7 @@ async def generate_config(
         dashboard_dir: str,
         dashboard: Optional[str],
         skip_steam_download: bool,
+        log_level: str = "INFO",
         ) -> None:
     with open(ori_path) as f:
         config = yaml.load(f)
@@ -46,6 +48,7 @@ async def generate_config(
     config['external-controller'] = f'{"0.0.0.0" if allow_remote_access else "127.0.0.1"}:{controller_port}'
     config['secret'] = secret
     config['external-ui'] = dashboard_dir
+    config['log-level'] = logs.to_mihomo_log_level(log_level)
     if dashboard is not None:
         config['external-ui-name'] = dashboard
         if dashboard in BUILTIN_DASHBOARDS:

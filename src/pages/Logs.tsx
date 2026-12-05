@@ -208,7 +208,7 @@ export const Logs: FC = () => {
       }
       window.localStorage.setItem(LOG_LEVEL_STORAGE_KEY, nextLevel);
       const currentFile = logFiles.find((file) => file.name === selectedFile);
-      if (currentFile?.is_current) {
+      if (currentFile?.is_current || currentFile?.is_core) {
         fetchLogContent(currentFile.name, maxLines, false);
       }
     } catch (e) {

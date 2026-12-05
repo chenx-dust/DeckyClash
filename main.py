@@ -179,6 +179,7 @@ class Plugin:
             str(dashboard.DASHBOARD_DIR),
             self._get("dashboard", True),
             self._get("skip_steam_download"),
+            logs.normalize_log_level(self._get("log_level", True)),
         )
 
     async def get_core_status(self) -> bool:
@@ -610,6 +611,12 @@ class Plugin:
         self.settings.setSetting("log_level", normalized)
         logger.setLevel(logging.getLevelNamesMapping()[normalized])
         logger.info(f"log level set to {normalized}")
+        if getattr(self, "core", None) is not None and self.core.is_running:
+            try:
+                await self.restart_core()
+            except Exception as e:
+                logger.error(f"set_log_level: failed to restart core: {e}")
+                logger.debug(f"stack trace: {utils.get_traceback(e)}")
         return True, ""
 
     async def get_log_files(self) -> List[Dict[str, Any]]:

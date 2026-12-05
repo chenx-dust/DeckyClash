@@ -9,6 +9,13 @@ _LOG_LEVEL_ALIASES = {
     "WARN": "WARNING",
     "FATAL": "CRITICAL",
 }
+_MIHOMO_LOG_LEVEL_MAP = {
+    "DEBUG": "debug",
+    "INFO": "info",
+    "WARNING": "warning",
+    "ERROR": "error",
+    "CRITICAL": "silent",
+}
 
 DEFAULT_MAX_LINES = 300
 MIN_MAX_LINES = 1
@@ -23,12 +30,10 @@ def _default_log_dir() -> str:
 
     return decky.DECKY_PLUGIN_LOG_DIR
 
-
 def _default_current_log() -> Optional[str]:
     import decky
 
     return getattr(decky, "DECKY_PLUGIN_LOG", None)
-
 
 def normalize_log_level(level: Any) -> Optional[str]:
     """Normalize a log level string to a canonical Python logging level name."""
@@ -40,6 +45,10 @@ def normalize_log_level(level: Any) -> Optional[str]:
         return normalized
     return None
 
+def to_mihomo_log_level(level: Any) -> str:
+    """Map a plugin log level to a valid Mihomo log-level value."""
+    normalized = normalize_log_level(level) or "INFO"
+    return _MIHOMO_LOG_LEVEL_MAP[normalized]
 
 def build_content_disposition(filename: str) -> str:
     """Build an HTTP Content-Disposition attachment header safe for arbitrary filenames."""
@@ -52,7 +61,6 @@ def build_content_disposition(filename: str) -> str:
     ) or "log.txt"
     utf8_name = urllib.parse.quote(clean, safe="")
     return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}'
-
 
 def resolve_log_path(name: str, log_dir: Optional[str] = None) -> Path:
     """Resolve and validate a log file path inside the plugin log directory."""
@@ -89,7 +97,6 @@ def resolve_log_path(name: str, log_dir: Optional[str] = None) -> Path:
         raise FileNotFoundError(f"Log file not found: {name}")
 
     return Path(real_target)
-
 
 def list_logs(
     log_dir: Optional[str] = None,
@@ -135,9 +142,7 @@ def list_logs(
     )
     return files
 
-
 list_log_files = list_logs
-
 
 def read_log_content(
     name: str,
@@ -180,7 +185,6 @@ def read_log_content(
         "truncated": truncated,
         "max_bytes": clamped_bytes,
     }
-
 
 def read_log_file(
     log_dir: str,

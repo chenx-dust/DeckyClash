@@ -5,15 +5,6 @@ dns-override:
   # dns config to override if dns-override is enabled
   # 启用 DNS 覆盖后采用
   enable: true
-  ipv6: false
-  default-nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
-  nameserver:
-    - tls://223.5.5.5:853
-    - tls://223.6.6.6:853
-    - https://doh.pub/dns-query
-    - https://dns.alidns.com/dns-query
 
 fake-ip-dns:
   # dns config to override if fake-ip is enabled

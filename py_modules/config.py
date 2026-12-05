@@ -40,8 +40,10 @@ async def generate_config(
         override_config = yaml.load(f)
     logger.debug(f'generate_config: override_config: {override_config}')
     if override_dns:
-        config['dns'] = override_config['dns-override']
-        _merge_dict(config['dns'], override_config[f'{enhanced_mode.value}-dns'])
+        if not isinstance(config.get('dns'), dict):
+            config['dns'] = CommentedMap()
+        _merge_dict(config['dns'], override_config.get('dns-override'))
+        _merge_dict(config['dns'], override_config.get(f'{enhanced_mode.value}-dns'))
     if skip_steam_download:
         config['rules'] = override_config['skip-steam-rules'] + config['rules']
 
@@ -59,6 +61,11 @@ async def generate_config(
     with open(new_path, 'w') as f:
         yaml.dump(config, f)
 
-def _merge_dict(a: CommentedMap, b: CommentedMap) -> None:
+def _merge_dict(a: CommentedMap, b: Optional[CommentedMap]) -> None:
+    if not isinstance(b, dict):
+        return
     for k, v in b.items():
-        a[k] = v
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge_dict(a[k], v)
+        else:
+            a[k] = v

@@ -653,7 +653,7 @@ class Plugin:
     async def edit_subscription(self, name: str, new_name: str, new_url: str) -> None:
         subs: subscription.SubscriptionDict = self.settings.getSetting("subscriptions")
         new_name = utils.sanitize_filename(new_name)
-        logger.info(f"edit_subscription: {name} => {new_name}, {new_url}")
+        logger.info(f"edit_subscription: {name} => {new_name}, {utils.redact_url(new_url)}")
         if name in subs:
             if new_name == name:
                 subs[name] = new_url

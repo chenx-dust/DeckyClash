@@ -68,7 +68,7 @@ def download_sub(
         bool: Whether download success
         Subscription | str: Subscription detail or error message
     """
-    logger.info(f"downloading subscription: {url}")
+    logger.info(f"downloading subscription: {utils.redact_url(url)}")
     if not os.path.exists(SUBSCRIPTIONS_DIR):
         os.mkdir(SUBSCRIPTIONS_DIR)
     try:
@@ -83,7 +83,7 @@ def download_sub(
 
     logger.debug(f"download_sub: status code: {resp.status}")
     if isinstance(resp.status, int) and resp.status != 200:
-        logger.error(f"body: {resp.read()}")
+        logger.debug(f"download_sub: response body: {resp.read()}")
         return False, f"Invalid status code: {resp.status}"
 
     # get file name

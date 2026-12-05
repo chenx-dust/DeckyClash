@@ -7,6 +7,7 @@ import random
 import re
 import ssl
 import tempfile
+import urllib.parse
 import urllib.request
 import fcntl
 import struct
@@ -145,6 +146,50 @@ def env_fix() -> dict[str, str]:
     current_env = os.environ.copy()
     current_env.pop('LD_LIBRARY_PATH', None)
     return current_env
+
+def _redact_host(host: str) -> str:
+    """Mask host keeping only first, last, and dot characters."""
+    if len(host) <= 2:
+        return "*" * len(host)
+    return "".join(
+        ch if (i == 0 or i == len(host) - 1 or ch == ".") else "*"
+        for i, ch in enumerate(host)
+    )
+
+
+def redact_url(url: str) -> str:
+    """Redact credentials, host middle characters, and path/query/fragment from a URL."""
+    if not isinstance(url, str) or not url.strip():
+        return ""
+    stripped = url.strip()
+    if stripped.startswith("local://"):
+        return stripped
+    parsed = urllib.parse.urlsplit(stripped)
+    if not parsed.scheme or not parsed.hostname:
+        return "<redacted>"
+    try:
+        port = parsed.port
+    except ValueError:
+        return "<redacted>"
+
+    masked_host = _redact_host(parsed.hostname)
+    if ":" in parsed.hostname:
+        masked_host = f"[{masked_host}]"
+
+    if parsed.username is not None or parsed.password is not None:
+        netloc = f"***@{masked_host}"
+    else:
+        netloc = masked_host
+    if port is not None:
+        netloc = f"{netloc}:{port}"
+
+    if (parsed.path and parsed.path != "/") or parsed.query or parsed.fragment:
+        suffix = "/***"
+    else:
+        suffix = parsed.path
+
+    return f"{parsed.scheme}://{netloc}{suffix}"
+
 
 def get_traceback(e: BaseException) -> str:
     import traceback

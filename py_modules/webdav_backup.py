@@ -121,7 +121,7 @@ async def backup_settings(
 
     try:
         await asyncio.to_thread(_create_archive, settings_dir, archive_path)
-        logger.info(f"backup_settings: uploading settings backup to {remote_url}")
+        logger.info(f"backup_settings: uploading settings backup to {utils.redact_url(remote_url)}")
         timeout_cfg = aiohttp.ClientTimeout(total=timeout)
         async with aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(ssl=utils.get_ssl_context()),
@@ -151,7 +151,7 @@ async def test_connection(
 ) -> None:
     _validate_remote_url(remote_url)
     directory_url = _parent_url(remote_url)
-    logger.info(f"test_connection: probing WebDAV directory {directory_url}")
+    logger.info(f"test_connection: probing WebDAV directory {utils.redact_url(directory_url)}")
     timeout_cfg = aiohttp.ClientTimeout(total=timeout)
     async with aiohttp.ClientSession(
         connector=aiohttp.TCPConnector(ssl=utils.get_ssl_context()),
@@ -182,7 +182,7 @@ async def restore_settings(
         archive_path = archive.name
 
     try:
-        logger.info(f"restore_settings: downloading settings backup from {remote_url}")
+        logger.info(f"restore_settings: downloading settings backup from {utils.redact_url(remote_url)}")
         timeout_cfg = aiohttp.ClientTimeout(total=timeout)
         async with aiohttp.ClientSession(
             connector=aiohttp.TCPConnector(ssl=utils.get_ssl_context()),

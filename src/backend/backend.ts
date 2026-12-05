@@ -3,6 +3,7 @@ import { Config, LogContent, LogFileInfo, LogLevel, ResourceType, WebDAVConfig }
 
 export const getCoreStatus = callable<[], boolean>("get_core_status");
 export const setCoreStatus = callable<[boolean], [boolean, string]>("set_core_status");
+export const reloadCore = callable<[], []>("reload_core");
 export const restartCore = callable<[], []>("restart_core");
 export const killCore = callable<[], boolean>("kill_core");
 

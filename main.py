@@ -1,11 +1,11 @@
 import asyncio
-from http.client import HTTPResponse
 import json
 import logging
 import os
 from pathlib import Path
 import shutil
 from typing import Any, Dict, List, Optional, Tuple
+import urllib.error
 import urllib.request
 
 import config
@@ -25,6 +25,16 @@ import utils
 
 
 class Plugin:
+    _RELOAD_CONFIG_KEYS = {"override_dns", "enhanced_mode", "skip_steam_download"}
+    _RESTART_CONFIG_KEYS = {"allow_remote_access"}
+    _CORE_APPLY_DEBOUNCE_SECONDS = 1.0
+
+    def __init__(self):
+        self._core_generation: int = 0
+        self._core_enabled: bool = False
+        self._pending_apply_task: Optional[asyncio.Task] = None
+        self._pending_apply_action: Optional[str] = None
+
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
         self._load_settings()
@@ -42,8 +52,12 @@ class Plugin:
 
         utils.init_ssl_context(self._get("disable_verify"))
 
+        async def _on_core_exit(code: Optional[int]) -> None:
+            self._invalidate_core_session()
+            await decky.emit("core_exit", code)
+
         self.core = CoreController()
-        self.core.set_exit_callback(lambda x: decky.emit("core_exit", x))
+        self.core.set_exit_callback(_on_core_exit)
         if self._get("autostart"):
             await self.set_core_status(True)
 
@@ -164,7 +178,8 @@ class Plugin:
 
     # Function called first during the unload process, utilize this to handle your plugin being removed
     async def _unload(self):
-        if self.core.is_running:
+        self._invalidate_core_session()
+        if getattr(self, "core", None) is not None and self.core.is_running:
             await self.core.stop()
 
     def generate_config(self):
@@ -187,43 +202,198 @@ class Plugin:
         logger.debug(f"get_core_status: {is_running}")
         return is_running
 
+    def _cancel_pending_apply(self) -> None:
+        task = self._pending_apply_task
+        self._pending_apply_task = None
+        self._pending_apply_action = None
+        if task is not None and task is not asyncio.current_task() and not task.done():
+            task.cancel()
+
+    def _invalidate_core_session(self) -> None:
+        self._cancel_pending_apply()
+        self._core_enabled = False
+        self._core_generation += 1
+
+    def _is_core_generation_active(self, gen: int) -> bool:
+        return (
+            getattr(self, "core", None) is not None
+            and self._core_enabled
+            and self._core_generation == gen
+        )
+
+    def _schedule_core_apply(self, action: str) -> None:
+        if getattr(self, "core", None) is None or not self._core_enabled or not self.core.is_running:
+            return
+        # "restart" takes precedence over "reload" when both occur in the debounce window
+        next_action = "restart" if (self._pending_apply_action == "restart" or action == "restart") else "reload"
+        self._cancel_pending_apply()
+        self._pending_apply_action = next_action
+        gen = self._core_generation
+
+        async def _debounced() -> None:
+            try:
+                await asyncio.sleep(self._CORE_APPLY_DEBOUNCE_SECONDS)
+            except asyncio.CancelledError:
+                return
+            if self._pending_apply_task is asyncio.current_task():
+                self._pending_apply_task = None
+                self._pending_apply_action = None
+            if not self._is_core_generation_active(gen) or not self.core.is_running:
+                return
+            try:
+                if next_action == "restart":
+                    await self.restart_core()
+                else:
+                    await self.reload_core()
+            except Exception as e:
+                logger.error(f"_schedule_core_apply ({next_action}): failed with {e}")
+                logger.debug(f"stack trace: {utils.get_traceback(e)}")
+
+        self._pending_apply_task = asyncio.create_task(_debounced())
+
     async def set_core_status(self, status: bool) -> Tuple[bool, Optional[str]]:
+        gen: Optional[int] = None
         try:
             if status:
+                self._cancel_pending_apply()
+                self._core_generation += 1
+                self._core_enabled = True
+                gen = self._core_generation
                 await self.generate_config()
+                if not self._is_core_generation_active(gen):
+                    return True, None
                 await self.core.start()
             else:
+                self._invalidate_core_session()
                 await self.core.stop()
         except Exception as e:
+            if status and gen is not None and self._core_generation == gen:
+                self._core_enabled = False
             logger.error(f"set_core_status: failed with {e}")
             logger.debug(f"stack trace: {utils.get_traceback(e)}")
             return False, str(e)
         return True, None
 
-    async def restart_core(self) -> None:
-        logger.debug("soft restarting core ...")
-        await self.generate_config()
+    async def _controller_request(self, method: str, path: str, payload: Dict[str, Any]) -> int:
         port = self._get("controller_port")
-        payload = json.dumps({"payload": ""})
+        secret = self._get("secret")
+        timeout = self._get("timeout")
+        data = json.dumps(payload).encode("utf-8")
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f'Bearer {self._get("secret")}',
+            "Authorization": f"Bearer {secret}",
         }
+
+        def _send() -> int:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}{path}",
+                data=data,
+                headers=headers,
+                method=method,
+            )
+            try:
+                with opener.open(req, timeout=timeout) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        return await asyncio.to_thread(_send)
+
+    async def _patch_core_config(self, payload: Dict[str, Any]) -> bool:
+        if getattr(self, "core", None) is None or not self.core.is_running:
+            return True
         try:
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/restart",
-                                        data=payload.encode(),
-                                        headers=headers,
-                                        method="POST")
-            resp: HTTPResponse = urllib.request.urlopen(req, timeout=self._get("timeout"))
-            if resp.status != 200:
-                logger.error(f"restart_core: failed with status code {resp.status}")
-                self.core.restart()
+            status = await self._controller_request("PATCH", "/configs", payload)
+            if not (200 <= status < 300):
+                logger.error(f"_patch_core_config: failed with status code {status}")
+                return False
+        except Exception as e:
+            logger.error(f"_patch_core_config: failed with {e}")
+            logger.debug(f"stack trace: {utils.get_traceback(e)}")
+            return False
+        return True
+
+    async def _fallback_hard_restart(self, gen: int) -> None:
+        if not self._is_core_generation_active(gen):
+            logger.info("fallback restart aborted: core session invalidated")
+            return
+        logger.info("restarting core ...")
+        await self.core.stop()
+        if not self._is_core_generation_active(gen):
+            logger.info("fallback restart aborted after stop: core session invalidated")
+            return
+        await self.core.start()
+
+    async def _restart_core_for_generation(self, gen: int) -> None:
+        if not self._is_core_generation_active(gen) or not self.core.is_running:
+            logger.warning("restart_core: core is not running")
+            return
+        logger.debug("soft restarting core ...")
+        await self.generate_config()
+        if not self._is_core_generation_active(gen):
+            logger.info("restart_core aborted after generate_config: core session invalidated")
+            return
+        try:
+            status = await self._controller_request("POST", "/restart", {"payload": ""})
+            if not self._is_core_generation_active(gen):
+                logger.info("restart_core aborted after request: core session invalidated")
+                return
+            if not (200 <= status < 300):
+                logger.error(f"restart_core: failed with status code {status}")
+                await self._fallback_hard_restart(gen)
         except Exception as e:
             logger.error(f"restart_core: failed with {e}")
             logger.debug(f"stack trace: {utils.get_traceback(e)}")
-            self.core.restart()
+            if not self._is_core_generation_active(gen):
+                logger.info("restart_core aborted after error: core session invalidated")
+                return
+            await self._fallback_hard_restart(gen)
+
+    async def reload_core(self) -> None:
+        if getattr(self, "core", None) is None or not self._core_enabled or not self.core.is_running:
+            logger.warning("reload_core: core is not running")
+            return
+        if self._pending_apply_action == "restart":
+            await self.restart_core()
+            return
+        self._cancel_pending_apply()
+        gen = self._core_generation
+        logger.debug("reloading core config ...")
+        await self.generate_config()
+        if not self._is_core_generation_active(gen):
+            logger.info("reload_core aborted after generate_config: core session invalidated")
+            return
+        try:
+            status = await self._controller_request(
+                "PUT",
+                "/configs?force=true",
+                {"path": CoreController.CONFIG_PATH, "payload": ""},
+            )
+            if not self._is_core_generation_active(gen):
+                logger.info("reload_core aborted after request: core session invalidated")
+                return
+            if not (200 <= status < 300):
+                logger.error(f"reload_core: failed with status code {status}")
+                await self._restart_core_for_generation(gen)
+        except Exception as e:
+            logger.error(f"reload_core: failed with {e}")
+            logger.debug(f"stack trace: {utils.get_traceback(e)}")
+            if not self._is_core_generation_active(gen):
+                logger.info("reload_core aborted after error: core session invalidated")
+                return
+            await self._restart_core_for_generation(gen)
+
+    async def restart_core(self) -> None:
+        if getattr(self, "core", None) is None or not self._core_enabled or not self.core.is_running:
+            logger.warning("restart_core: core is not running")
+            return
+        self._cancel_pending_apply()
+        gen = self._core_generation
+        await self._restart_core_for_generation(gen)
 
     async def kill_core(self) -> bool:
+        self._invalidate_core_session()
         return CoreController.kill(self._get("timeout"))
 
     async def get_config(self) -> dict:
@@ -262,8 +432,19 @@ class Plugin:
         if key not in PERMITTED_KEYS:
             logger.error(f"set_config_value: not permitted key {key}")
             return
+        prev = self.settings.getSetting(key)
         self.settings.setSetting(key, value)
         logger.debug(f"set_config_value: {key} => {value}")
+        if (
+            prev != value
+            and getattr(self, "core", None) is not None
+            and self._core_enabled
+            and self.core.is_running
+        ):
+            if key in self._RESTART_CONFIG_KEYS:
+                self._schedule_core_apply("restart")
+            elif key in self._RELOAD_CONFIG_KEYS:
+                self._schedule_core_apply("reload")
 
     async def get_webdav_config(self) -> dict:
         config = {
@@ -317,6 +498,7 @@ class Plugin:
 
     async def restore_settings_from_webdav(self) -> Tuple[bool, str]:
         try:
+            self._invalidate_core_session()
             if self.core.is_running:
                 await self.core.stop()
             await webdav_backup.restore_settings(
@@ -427,7 +609,7 @@ class Plugin:
         )
         if result is None:
             if self.core.is_running and name == self._get("current"):
-                await self.restart_core()
+                await self.reload_core()
             return True, None
         else:
             return False, result
@@ -458,7 +640,7 @@ class Plugin:
                 current_updated = True
 
         if self.core.is_running and current_updated:
-            await self.restart_core()
+            await self.reload_core()
 
     async def duplicate_subscription(self, name: str) -> None:
         subs: subscription.SubscriptionDict = self.settings.getSetting("subscriptions")
@@ -611,12 +793,18 @@ class Plugin:
         self.settings.setSetting("log_level", parsed.value)
         logger.setLevel(parsed.python_level)
         logger.info(f"log level set to {parsed.value}")
-        if getattr(self, "core", None) is not None and self.core.is_running:
-            try:
-                await self.restart_core()
-            except Exception as e:
-                logger.error(f"set_log_level: failed to restart core: {e}")
-                logger.debug(f"stack trace: {utils.get_traceback(e)}")
+        if getattr(self, "core", None) is not None and self._core_enabled and self.core.is_running:
+            gen = self._core_generation
+            synced = await self._patch_core_config({"log-level": parsed.mihomo_level})
+            if synced:
+                logger.info(f"mihomo log level synced to {parsed.mihomo_level}")
+            elif self._is_core_generation_active(gen):
+                logger.warning("set_log_level: falling back to reload_core")
+                try:
+                    await self.reload_core()
+                except Exception as e:
+                    logger.error(f"set_log_level: failed to reload core: {e}")
+                    logger.debug(f"stack trace: {utils.get_traceback(e)}")
         return True, ""
 
     async def get_log_files(self) -> List[Dict[str, Any]]:

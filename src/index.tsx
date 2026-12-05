@@ -22,7 +22,7 @@ import {
   toaster
 } from "@decky/api";
 
-import { FC, useEffect, useLayoutEffect, useState } from "react";
+import { FC, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from 'i18next';
 import { QRCodeCanvas } from "qrcode.react";
 
@@ -104,6 +104,8 @@ const Content: FC<{}> = ({ }) => {
   const [clashMode, setClashMode] = useState<ClashMode>("rule");
   const [traffic, setTraffic] = useState<Traffic | null>(null);
   const [memory, setMemory] = useState<Memory | null>(null);
+  const clashStateRef = useRef(clashState);
+  clashStateRef.current = clashState;
 
   const refreshVersions = async () => {
     const _coreVersion = await backend.getVersion(ResourceType.CORE);
@@ -238,7 +240,7 @@ const Content: FC<{}> = ({ }) => {
     if (initialized) {
       window.localStorage.setItem("decky-clash-config", JSON.stringify(getCurrentConfig()));
     }
-  }, [initialized, clashState, currentSub, overrideDNS, enhancedMode, allowRemoteAccess, currentDashboard])
+  }, [initialized, clashState, currentSub, overrideDNS, enhancedMode, allowRemoteAccess, currentDashboard, autostart, skipSteamDownload])
 
   useLayoutEffect(() => { fetchAllConfig(); }, []);
 
@@ -326,8 +328,14 @@ const Content: FC<{}> = ({ }) => {
     return enhancedModeOptions.findIndex((opt) => opt.mode === value);
   };
 
+  const reloadClash = async () => {
+    if (!clashStateRef.current)
+      return;
+    await backend.reloadCore();
+  }
+
   const restartClash = async () => {
-    if (!clashState)
+    if (!clashStateRef.current)
       return;
     await backend.restartCore();
   }
@@ -335,24 +343,6 @@ const Content: FC<{}> = ({ }) => {
   const killClash = async () => {
     await backend.killCore();
   }
-
-  useEffect(() => {
-    // auto reload with debounce
-    const timer = setTimeout(() => {
-      restartClash();
-    }, 1000);
-    setClashState((s) => {
-      if (!s)
-        clearTimeout(timer);
-      return s;
-    })
-    setInitialized((s) => {
-      if (!s)
-        clearTimeout(timer);
-      return s;
-    })
-    return () => clearTimeout(timer);
-  }, [overrideDNS, enhancedMode, allowRemoteAccess])
 
   return (installGuide ?
     <InstallationGuide
@@ -414,7 +404,7 @@ const Content: FC<{}> = ({ }) => {
                 if (!success)
                   setCurrentSub(null);
                 else
-                  restartClash();
+                  reloadClash();
               }}
             />
             <IconButton onClick={() => {
@@ -439,9 +429,6 @@ const Content: FC<{}> = ({ }) => {
                   setCurrentDashboard(value.data);
                   patchLocalConfig("dashboard", value.data);
                   backend.setConfigValue("dashboard", value.data);
-                  if (clashState) {
-                    restartClash();
-                  }
                 }}
               />
               <IconButton

@@ -27,7 +27,13 @@ export interface WebDAVConfig {
   password: string,
 }
 
-export type LogLevel = "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+export enum LogLevel {
+  DEBUG = "DEBUG",
+  INFO = "INFO",
+  WARNING = "WARNING",
+  ERROR = "ERROR",
+  CRITICAL = "CRITICAL",
+}
 
 export interface LogFileInfo {
   name: string;

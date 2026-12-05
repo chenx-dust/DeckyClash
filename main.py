@@ -179,7 +179,7 @@ class Plugin:
             str(dashboard.DASHBOARD_DIR),
             self._get("dashboard", True),
             self._get("skip_steam_download"),
-            logs.normalize_log_level(self._get("log_level", True)),
+            logs.LogLevel.parse(self._get("log_level", True)) or logs.LogLevel.INFO,
         )
 
     async def get_core_status(self) -> bool:
@@ -601,16 +601,16 @@ class Plugin:
                 await decky.emit("upgrade_notice", f"{name_map[res]}: {current} => {latest}")
 
     async def get_log_level(self) -> str:
-        return logs.normalize_log_level(self._get("log_level", True)) or logging.getLevelName(logging.INFO)
+        return (logs.LogLevel.parse(self._get("log_level", True)) or logs.LogLevel.INFO).value
 
     async def set_log_level(self, level: str) -> Tuple[bool, str]:
-        normalized = logs.normalize_log_level(level)
-        if normalized is None:
+        parsed = logs.LogLevel.parse(level)
+        if parsed is None:
             logger.error(f"set_log_level: invalid level {level}")
             return False, f"Invalid log level: {level}"
-        self.settings.setSetting("log_level", normalized)
-        logger.setLevel(logging.getLevelNamesMapping()[normalized])
-        logger.info(f"log level set to {normalized}")
+        self.settings.setSetting("log_level", parsed.value)
+        logger.setLevel(parsed.python_level)
+        logger.info(f"log level set to {parsed.value}")
         if getattr(self, "core", None) is not None and self.core.is_running:
             try:
                 await self.restart_core()
@@ -654,13 +654,13 @@ class Plugin:
             logger.error(f"get_log_content: failed with {e}")
             return False, None, str(e)
 
-    def _apply_log_level(self) -> str:
+    def _apply_log_level(self) -> logs.LogLevel:
         raw_level = self._get("log_level", True)
-        level = logs.normalize_log_level(raw_level) or logging.getLevelName(logging.INFO)
-        if raw_level != level:
-            self.settings.setSetting("log_level", level)
-        logger.setLevel(logging.getLevelNamesMapping()[level])
-        logger.info(f"log level set to {level}")
+        level = logs.LogLevel.parse(raw_level) or logs.LogLevel.INFO
+        if raw_level != level.value:
+            self.settings.setSetting("log_level", level.value)
+        logger.setLevel(level.python_level)
+        logger.info(f"log level set to {level.value}")
         return level
 
     def _get(self, key: str, allow_none: bool = False) -> Any:
@@ -699,7 +699,7 @@ class Plugin:
         self._set_default("auto_check_update", True)
         self._set_default("auto_update_subscription", False)
         self._set_default("skip_steam_download", False)
-        self._set_default("log_level", logging.getLevelName(logging.INFO))
+        self._set_default("log_level", logs.LogLevel.INFO.value)
         self._set_default("webdav_url", "")
         self._set_default("webdav_username", "")
         self._set_default("webdav_password", "")

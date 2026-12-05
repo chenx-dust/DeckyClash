@@ -1,21 +1,60 @@
+from enum import StrEnum
+import logging
 import os
 from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional
 import urllib.parse
 
-LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
-_LOG_LEVEL_ALIASES = {
-    "WARN": "WARNING",
-    "FATAL": "CRITICAL",
-}
-_MIHOMO_LOG_LEVEL_MAP = {
-    "DEBUG": "debug",
-    "INFO": "info",
-    "WARNING": "warning",
-    "ERROR": "error",
-    "CRITICAL": "silent",
-}
+
+class LogLevel(StrEnum):
+    DEBUG = "DEBUG"
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
+
+    @classmethod
+    def parse(cls, level: Any) -> Optional["LogLevel"]:
+        """Parse a log level string or LogLevel to a canonical LogLevel."""
+        if isinstance(level, cls):
+            return level
+        if not isinstance(level, str):
+            return None
+        aliases = {
+            "WARN": cls.WARNING.value,
+            "FATAL": cls.CRITICAL.value,
+        }
+        normalized = level.strip().upper()
+        normalized = aliases.get(normalized, normalized)
+        try:
+            return cls(normalized)
+        except ValueError:
+            return None
+
+    @property
+    def python_level(self) -> int:
+        """Return the Python logging integer level."""
+        level_map = {
+            LogLevel.DEBUG: logging.DEBUG,
+            LogLevel.INFO: logging.INFO,
+            LogLevel.WARNING: logging.WARNING,
+            LogLevel.ERROR: logging.ERROR,
+            LogLevel.CRITICAL: logging.CRITICAL,
+        }
+        return level_map[self]
+
+    @property
+    def mihomo_level(self) -> str:
+        """Return the Mihomo log-level string."""
+        level_map = {
+            LogLevel.DEBUG: "debug",
+            LogLevel.INFO: "info",
+            LogLevel.WARNING: "warning",
+            LogLevel.ERROR: "error",
+            LogLevel.CRITICAL: "silent",
+        }
+        return level_map[self]
 
 DEFAULT_MAX_LINES = 300
 MIN_MAX_LINES = 1
@@ -34,21 +73,6 @@ def _default_current_log() -> Optional[str]:
     import decky
 
     return getattr(decky, "DECKY_PLUGIN_LOG", None)
-
-def normalize_log_level(level: Any) -> Optional[str]:
-    """Normalize a log level string to a canonical Python logging level name."""
-    if not isinstance(level, str):
-        return None
-    normalized = level.strip().upper()
-    normalized = _LOG_LEVEL_ALIASES.get(normalized, normalized)
-    if normalized in LOG_LEVELS:
-        return normalized
-    return None
-
-def to_mihomo_log_level(level: Any) -> str:
-    """Map a plugin log level to a valid Mihomo log-level value."""
-    normalized = normalize_log_level(level) or "INFO"
-    return _MIHOMO_LOG_LEVEL_MAP[normalized]
 
 def build_content_disposition(filename: str) -> str:
     """Build an HTTP Content-Disposition attachment header safe for arbitrary filenames."""

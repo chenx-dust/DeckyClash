@@ -21,7 +21,7 @@ import { backend, LogContent, LogFileInfo, LogLevel } from "../backend";
 import { FullWidthFieldScope } from "../components";
 import { L } from "../i18n";
 
-const LOG_LEVELS: LogLevel[] = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
+const LOG_LEVELS: LogLevel[] = Object.values(LogLevel);
 const LOG_LEVEL_OPTIONS: DropdownOption[] = LOG_LEVELS.map((level) => ({
   label: level,
   data: level,
@@ -68,7 +68,7 @@ export const Logs: FC = () => {
   const storedLevel = window.localStorage.getItem(LOG_LEVEL_STORAGE_KEY);
   const initialLevel: LogLevel = LOG_LEVELS.includes(storedLevel as LogLevel)
     ? (storedLevel as LogLevel)
-    : "INFO";
+    : LogLevel.INFO;
 
   const [logLevel, setLogLevel] = useState<LogLevel>(initialLevel);
   const [logFiles, setLogFiles] = useState<LogFileInfo[]>([]);

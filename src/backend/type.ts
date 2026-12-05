@@ -19,6 +19,7 @@ export interface Config {
   controller_port: number,
   autostart: boolean,
   skip_steam_download: boolean,
+  log_level: LogLevel,
 }
 
 export interface WebDAVConfig {
@@ -34,6 +35,11 @@ export enum LogLevel {
   ERROR = "ERROR",
   CRITICAL = "CRITICAL",
 }
+
+export const normalizeLogLevel = (level: unknown): LogLevel =>
+  Object.values(LogLevel).includes(level as LogLevel)
+    ? (level as LogLevel)
+    : LogLevel.INFO;
 
 export interface LogFileInfo {
   name: string;

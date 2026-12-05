@@ -27,7 +27,7 @@ import { t } from 'i18next';
 import { QRCodeCanvas } from "qrcode.react";
 
 import { About, Backup, Import, Logs, Manage, Upgrade } from "./pages";
-import { backend, Config, EnhancedMode, ResourceType } from "./backend";
+import { backend, Config, EnhancedMode, LogLevel, normalizeLogLevel, ResourceType } from "./backend";
 import {
   ClashMode,
   Memory,
@@ -37,21 +37,15 @@ import {
   streamMemory,
   streamTraffic,
 } from "./backend/core";
-import { ActionButtonItem, FullWidthFieldScope, IconButton, InstallationGuide, RowField } from "./components";
+import { ActionButtonItem, FullWidthFieldScope, IconButton, InstallationGuide, LogLevelDropdown, RowField } from "./components";
 import { localizationManager, L } from "./i18n";
-import { DeckyClashIcon, TIPS_TIMEOUT } from "./global";
+import { CONFIG_STORAGE_KEY, DeckyClashIcon, getLocalConfig, patchLocalConfig, TIPS_TIMEOUT } from "./global";
 import { FaExternalLinkAlt, FaPencilAlt } from "react-icons/fa";
 
 let subscriptions: Record<string, string> = {};
 
-const patchLocalConfig = (key: string, data: any) => {
-  const config = JSON.parse(window.localStorage.getItem("decky-clash-config") || "{}");
-  config[key] = data;
-  window.localStorage.setItem("decky-clash-config", JSON.stringify(config));
-}
-
 const Content: FC<{}> = ({ }) => {
-  const localConfig: Config = JSON.parse(window.localStorage.getItem("decky-clash-config") || "{}");
+  const localConfig: Config = getLocalConfig();
   const localSubscriptions: Record<string, string> = JSON.parse(window.localStorage.getItem("decky-clash-subscriptions") || "{}");
   const localDashboards: string[] = JSON.parse(window.localStorage.getItem("decky-clash-dashboards") || "[]");
   const localIP = window.localStorage.getItem("decky-clash-ip") || "";
@@ -93,6 +87,7 @@ const Content: FC<{}> = ({ }) => {
   const [enhancedMode, setEnhancedMode] = useState<EnhancedMode>(localConfig.enhanced_mode);
   const [autostart, setAutostart] = useState(localConfig.autostart);
   const [skipSteamDownload, setSkipSteamDownload] = useState(localConfig.skip_steam_download);
+  const [logLevel, setLogLevel] = useState<LogLevel>(normalizeLogLevel(localConfig.log_level));
   const [currentDashboard, setCurrentDashboard] = useState<string | null>(localConfig.dashboard);
   const [dashboardOptions, setDashboardOption] = useState<DropdownOption[]>(parseDashboardOptions(localDashboards));
   const [allowRemoteAccess, setAllowRemoteAccess] = useState(localConfig.allow_remote_access);
@@ -148,7 +143,7 @@ const Content: FC<{}> = ({ }) => {
   // batch applying config
   const applyConfig = (config: Config, save: boolean = true) => {
     if (save) {
-      window.localStorage.setItem("decky-clash-config", JSON.stringify(config));
+      window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
     }
     setClashStateTips(
       config.status ?
@@ -163,6 +158,7 @@ const Content: FC<{}> = ({ }) => {
     setAllowRemoteAccess(config.allow_remote_access);
     setAutostart(config.autostart);
     setSkipSteamDownload(config.skip_steam_download);
+    setLogLevel(normalizeLogLevel(config.log_level));
     setCurrentDashboard(config.dashboard);
     setControllerPort(config.controller_port);
   }
@@ -231,16 +227,17 @@ const Content: FC<{}> = ({ }) => {
       dashboard: currentDashboard,
       controller_port: controllerPort,
       autostart: autostart,
-      skip_steam_download: skipSteamDownload
+      skip_steam_download: skipSteamDownload,
+      log_level: logLevel,
     };
   }
 
   useEffect(() => {
     // actively save
     if (initialized) {
-      window.localStorage.setItem("decky-clash-config", JSON.stringify(getCurrentConfig()));
+      window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(getCurrentConfig()));
     }
-  }, [initialized, clashState, currentSub, overrideDNS, enhancedMode, allowRemoteAccess, currentDashboard, autostart, skipSteamDownload])
+  }, [initialized, clashState, currentSub, overrideDNS, enhancedMode, allowRemoteAccess, currentDashboard, autostart, skipSteamDownload, logLevel])
 
   useLayoutEffect(() => { fetchAllConfig(); }, []);
 
@@ -574,6 +571,12 @@ const Content: FC<{}> = ({ }) => {
               backend.setConfigValue("skip_steam_download", value).then(() =>
                 backend.getConfigValue("skip_steam_download").then(setSkipSteamDownload));
             }}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <LogLevelDropdown
+            value={logLevel}
+            onChange={setLogLevel}
           />
         </PanelSectionRow>
       </PanelSection>

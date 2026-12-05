@@ -1,4 +1,3 @@
-import { toaster } from "@decky/api";
 import {
   DialogBody,
   DialogButton,
@@ -15,23 +14,18 @@ import {
 } from "@decky/ui";
 import { t } from "i18next";
 import { FC, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BsArrowClockwise, BsArrowDown, BsArrowUp, BsExclamationCircleFill } from "react-icons/bs";
+import { BsArrowClockwise, BsArrowDown, BsArrowUp } from "react-icons/bs";
 
-import { backend, LogContent, LogFileInfo, LogLevel } from "../backend";
-import { FullWidthFieldScope } from "../components";
+import { backend, LogContent, LogFileInfo, LogLevel, normalizeLogLevel } from "../backend";
+import { FullWidthFieldScope, LogLevelDropdown } from "../components";
+import { getLocalConfig, patchLocalConfig } from "../global";
 import { L } from "../i18n";
 
-const LOG_LEVELS: LogLevel[] = Object.values(LogLevel);
-const LOG_LEVEL_OPTIONS: DropdownOption[] = LOG_LEVELS.map((level) => ({
-  label: level,
-  data: level,
-}));
 const MAX_LINE_OPTIONS: DropdownOption[] = [100, 300, 500, 1000].map((count) => ({
   label: String(count),
   data: count,
 }));
 const AUTO_REFRESH_INTERVAL_MS = 3000;
-const LOG_LEVEL_STORAGE_KEY = "decky-clash-log-level";
 
 const formatFileSize = (bytes: number): string => {
   if (!Number.isFinite(bytes) || bytes < 0)
@@ -65,12 +59,7 @@ const formatLogFileLabel = (file: LogFileInfo): string => {
 };
 
 export const Logs: FC = () => {
-  const storedLevel = window.localStorage.getItem(LOG_LEVEL_STORAGE_KEY);
-  const initialLevel: LogLevel = LOG_LEVELS.includes(storedLevel as LogLevel)
-    ? (storedLevel as LogLevel)
-    : LogLevel.INFO;
-
-  const [logLevel, setLogLevel] = useState<LogLevel>(initialLevel);
+  const [logLevel, setLogLevel] = useState<LogLevel>(normalizeLogLevel(getLocalConfig().log_level));
   const [logFiles, setLogFiles] = useState<LogFileInfo[]>([]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [maxLines, setMaxLines] = useState<number>(300);
@@ -151,10 +140,9 @@ export const Logs: FC = () => {
     backend.getLogLevel().then((level) => {
       if (!mountedRef.current)
         return;
-      if (LOG_LEVELS.includes(level)) {
-        setLogLevel(level);
-        window.localStorage.setItem(LOG_LEVEL_STORAGE_KEY, level);
-      }
+      const normalized = normalizeLogLevel(level);
+      setLogLevel(normalized);
+      patchLocalConfig("log_level", normalized);
     }).catch((e) => {
       console.error("[Logs] Failed to fetch log level:", e);
     });
@@ -186,42 +174,6 @@ export const Logs: FC = () => {
       shouldScrollToBottomRef.current = false;
     }
   }, [logContent]);
-
-  const handleLogLevelChange = async (option: DropdownOption) => {
-    const nextLevel = option.data as LogLevel;
-    if (nextLevel === logLevel)
-      return;
-    const prevLevel = logLevel;
-    setLogLevel(nextLevel);
-    try {
-      const [success, error] = await backend.setLogLevel(nextLevel);
-      if (!mountedRef.current)
-        return;
-      if (!success) {
-        setLogLevel(prevLevel);
-        toaster.toast({
-          title: t(L.LOG_LEVEL_UPDATE_FAILED),
-          body: error,
-          icon: <BsExclamationCircleFill />,
-        });
-        return;
-      }
-      window.localStorage.setItem(LOG_LEVEL_STORAGE_KEY, nextLevel);
-      const currentFile = logFiles.find((file) => file.name === selectedFile);
-      if (currentFile?.is_current || currentFile?.is_core) {
-        fetchLogContent(currentFile.name, maxLines, false);
-      }
-    } catch (e) {
-      if (!mountedRef.current)
-        return;
-      setLogLevel(prevLevel);
-      toaster.toast({
-        title: t(L.LOG_LEVEL_UPDATE_FAILED),
-        body: e instanceof Error ? e.message : String(e),
-        icon: <BsExclamationCircleFill />,
-      });
-    }
-  };
 
   const handleRefresh = async () => {
     const files = await fetchLogFiles();
@@ -312,12 +264,15 @@ export const Logs: FC = () => {
         <DialogControlsSectionHeader>
           {t(L.LOG_SETTINGS)}
         </DialogControlsSectionHeader>
-        <DropdownItem
-          label={t(L.LOG_LEVEL)}
-          description={t(L.LOG_LEVEL_DESC)}
-          rgOptions={LOG_LEVEL_OPTIONS}
-          selectedOption={logLevel}
-          onChange={handleLogLevelChange}
+        <LogLevelDropdown
+          value={logLevel}
+          onChange={setLogLevel}
+          onUpdated={() => {
+            const currentFile = logFiles.find((file) => file.name === selectedFile);
+            if (currentFile?.is_current || currentFile?.is_core) {
+              fetchLogContent(currentFile.name, maxLines, false);
+            }
+          }}
         />
       </DialogControlsSection>
       <DialogControlsSection>

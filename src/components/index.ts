@@ -4,5 +4,6 @@ export * from "./FullWidthFieldScope";
 export * from "./RowField";
 export * from "./IconButton";
 export * from "./InstallationGuide";
+export * from "./LogLevelDropdown";
 export * from "./SubscriptionField";
 export * from "./TextFieldWithButton";

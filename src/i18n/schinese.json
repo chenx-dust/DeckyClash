@@ -132,7 +132,7 @@
     "VIEW_LOGS": "查看日志",
     "LOG_SETTINGS": "日志设置",
     "LOG_LEVEL": "日志等级",
-    "LOG_LEVEL_DESC": "插件和 Mihomo 日志输出等级，修改后立即生效",
+    "LOG_LEVEL_DESC": "插件和核心日志输出等级",
     "LOG_LEVEL_UPDATE_FAILED": "设置日志等级失败",
     "LOG_VIEWER": "日志查看",
     "LOG_FILE": "日志文件",

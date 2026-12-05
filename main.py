@@ -408,6 +408,7 @@ class Plugin:
             "dashboard": self._get("dashboard", True),
             "controller_port": self._get("controller_port"),
             "skip_steam_download": self._get("skip_steam_download"),
+            "log_level": await self.get_log_level(),
         }
         logger.debug(config)
         return config

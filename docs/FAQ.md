@@ -15,6 +15,7 @@ A: Not recommended. Because the Decky Store review process is slow, updates are 
 ### Q: How to perform advanced settings?
 
 A: If you need to customize User Agent or adjust log levels, you can edit the settings file `~/homebrew/settings/DeckyClash/config.json`. For specific settings, refer to the instructions in the [Development Guide](./DEV_GUIDE.md#settings-structure).
+
 Please ensure you save the file after editing and restart Decky Loader for the changes to take effect. You can restart Decky Loader by executing the following command:
 
 ```bash
@@ -24,6 +25,8 @@ sudo systemctl restart plugin_loader.service
 ### Q: How to obtain software logs?
 
 A: Log files are located in the `~/homebrew/logs/DeckyClash` directory, named by date. You can open the latest log file with a text editor to view the software's operation status and error information. Notably, Mihomo core logs are located in the `core.log` file.
+
+In v1.4.0 and later versions, the external importer provides log viewer, where you can view and download logs directly.
 
 ### Q: How to set the log level?
 
@@ -84,6 +87,8 @@ sudo systemctl restart plugin_loader.service
 ### 问：如何获取软件日志？
 
 答：日志文件位于 `~/homebrew/logs/DeckyClash` 目录下，按照照日期命名。你可以使用文本编辑器打开最新的日志文件来查看软件的运行情况和错误信息。特别的，Mihomo 核心的日志位于 `core.log` 文件中。
+
+在 v1.4.0 及往后的版本中，外部导入面板已经支持了日志查看器，可以直接进入查看与下载。
 
 ### 问：如何设置日志级别？
 
